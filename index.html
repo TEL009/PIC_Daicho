@@ -421,6 +421,29 @@ async function addPhotoFiles(fileList){
   showToast(files.length+'枚の写真を追加しました');
 }
 
+async function replaceEntryPhoto(entry, file){
+  if(!file || !file.type.startsWith('image/')){ showToast('画像ファイルを選択してください'); return; }
+  try{
+    const img = await loadImageFile(file);
+    const MAXD = 1200;
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const scale = Math.min(1, MAXD / Math.max(w,h));
+    w = Math.round(w*scale); h = Math.round(h*scale);
+    const off = document.createElement('canvas');
+    off.width = w; off.height = h;
+    off.getContext('2d').drawImage(img, 0, 0, w, h);
+    const dataURL = off.toDataURL('image/jpeg', 0.85);
+    const cacheImg = new Image();
+    await new Promise(res=>{ cacheImg.onload = res; cacheImg.src = dataURL; });
+    // 写真だけ差し替える。コメント・図形・ラベル・重ね画像はそのまま残す
+    entry.img = dataURL; entry.natW = w; entry.natH = h;
+    imgCache[entry.id] = cacheImg;
+    saveEntryDebounced(entry.id);
+    renderAll();
+    showToast('写真を差し替えました（コメント・図形はそのまま）');
+  }catch(err){ console.warn(err); showToast('写真の差し替えに失敗しました'); }
+}
+
 /* ============================================================
    Undo / Redo
 ============================================================ */
@@ -1410,6 +1433,14 @@ function buildEntryCard(entry, idx){
       setTimeout(()=>{ delBtn.dataset.confirm=''; delBtn.textContent='この写真を削除'; delBtn.classList.remove('confirm-del'); }, 3000);
     }
   };
+  const swapInput = document.createElement('input');
+  swapInput.type = 'file'; swapInput.accept = 'image/*'; swapInput.style.display = 'none';
+  swapInput.onchange = ()=>{ const f = swapInput.files[0]; swapInput.value=''; replaceEntryPhoto(entry, f); };
+  const swapBtn = document.createElement('button');
+  swapBtn.className = 'btn btn-outline btn-sm'; swapBtn.textContent = '写真のみ差し替え';
+  swapBtn.title = 'コメントや書き込みはそのままで、写真だけを入れ替えます';
+  swapBtn.onclick = ()=>swapInput.click();
+  controls.appendChild(swapBtn); controls.appendChild(swapInput);
   controls.appendChild(delBtn);
   topline.appendChild(controls);
   card.appendChild(topline);
